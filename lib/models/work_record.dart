@@ -52,6 +52,7 @@ class WorkRecord {
   WorkRecord copyWith({
     String? type,
     String? title,
+    DateTime? createdAt,
     String? description,
     String? location,
     DateTime? completedAt,
@@ -66,7 +67,7 @@ class WorkRecord {
         title: title ?? this.title,
         description: description ?? this.description,
         location: location ?? this.location,
-        createdAt: createdAt,
+        createdAt: createdAt ?? this.createdAt,
         completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
         deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
         status: status ?? this.status,

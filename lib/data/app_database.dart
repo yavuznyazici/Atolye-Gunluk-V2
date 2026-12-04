@@ -124,7 +124,7 @@ class AppDatabase {
 
   Future<List<WorkRecord>> current({String? type, bool trash = false}) async {
     final db = await database;
-    final where = <String>[trash ? "status='deleted'" : "status!='deleted'"];
+    final where = <String>[trash ? "status='deleted'" : "status='open'"];
     final args = <Object?>[];
     if (type != null) { where.add('type=?'); args.add(type); }
     final rows = await db.query('records', where: where.join(' AND '), whereArgs: args, orderBy: 'created_at DESC');
