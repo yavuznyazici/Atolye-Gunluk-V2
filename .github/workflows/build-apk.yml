@@ -24,6 +24,10 @@ jobs:
           channel: stable
 
       - run: flutter create --platforms=android --org com.atolyegunluk .
+
+      - name: Remove generated placeholder test
+        run: rm -f test/widget_test.dart
+
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter build apk --release
