@@ -1,0 +1,284 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:intl/intl.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'data/app_database.dart';
+import 'models/work_record.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('tr_TR');
+  runApp(const AtolyeApp());
+}
+
+class AtolyeApp extends StatelessWidget {
+  const AtolyeApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Atölye Günlük', debugShowCheckedModeBanner: false,
+        theme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2457A6)), scaffoldBackgroundColor: const Color(0xFFF4F6FA), fontFamily: 'Roboto'),
+        home: const HomeScreen(),
+      );
+}
+
+String dateText(DateTime d) => DateFormat('d MMMM yyyy', 'tr_TR').format(d);
+String shortDate(DateTime d) => DateFormat('dd.MM.yyyy').format(d);
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int faults = 0, pending = 0, completed = 0;
+  @override
+  void initState() { super.initState(); _refresh(); }
+  Future<void> _refresh() async {
+    final all = await AppDatabase.instance.current();
+    final snap = await AppDatabase.instance.snapshot(DateTime.now(), refresh: true);
+    if (!mounted) return;
+    setState(() { faults = all.where((e) => e.type == 'fault' && e.status == 'open').length; pending = all.where((e) => e.type == 'pending' && e.status == 'open').length; completed = snap['completed']!.length; });
+  }
+  Future<void> _open(String type, String title) async { await Navigator.push(context, MaterialPageRoute(builder: (_) => RecordListScreen(type: type, title: title))); _refresh(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Atölye Günlük', style: TextStyle(fontWeight: FontWeight.w800)), actions: [IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh))]),
+    body: RefreshIndicator(onRefresh: _refresh, child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
+      Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF183E79), Color(0xFF3276C9)]), borderRadius: BorderRadius.circular(22)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(dateText(DateTime.now()), style: const TextStyle(color: Colors.white70)), const SizedBox(height: 7), const Text('Günlük operasyon özeti', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)), const SizedBox(height: 18), Row(children: [_stat('Açık arıza', faults, Icons.warning_amber_rounded), _stat('Bekleyen', pending, Icons.pending_actions), _stat('Bugün tamamlanan', completed, Icons.task_alt)])])),
+      const SizedBox(height: 18),
+      _homeTile('Arızalar', 'Açık arızaları görüntüle ve ekle', Icons.build_circle_outlined, const Color(0xFFB94B42), () => _open('fault', 'Arızalar')),
+      _homeTile('Tamamlanan İşler', 'Bugün tamamlanan kayıtlar', Icons.task_alt, const Color(0xFF26845B), () => _open('completed', 'Tamamlanan İşler')),
+      _homeTile('Bekleyen İşler', 'Takip edilmesi gereken işler', Icons.pending_actions, const Color(0xFFB47B22), () => _open('pending', 'Bekleyen İşler')),
+      _homeTile('Filo Bilgisi', 'Ekipman ve filo bilgileri', Icons.local_shipping_outlined, const Color(0xFF536A91), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InfoScreen(title: 'Filo Bilgisi', icon: Icons.local_shipping_outlined)))),
+      _homeTile('Arşiv', 'Geçmiş günlerin raporları', Icons.archive_outlined, const Color(0xFF6D5AA6), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ArchiveScreen()))),
+      const SizedBox(height: 8), Row(children: [Expanded(child: _smallTile('Diğer', Icons.more_horiz, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InfoScreen(title: 'Diğer', icon: Icons.more_horiz))))), const SizedBox(width: 10), Expanded(child: _smallTile('Paylaş', Icons.ios_share, () => Navigator.push(context, MaterialPageRoute(builder: (_) => ReportPreviewScreen(day: DateTime.now()))), primary: true))]),
+    ])),
+  );
+  Widget _stat(String label, int value, IconData icon) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, color: Colors.white70, size: 19), const SizedBox(height: 5), Text('$value', style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)), Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11))]));
+  Widget _homeTile(String title, String subtitle, IconData icon, Color color, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: .11),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, color: color),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                      const SizedBox(height: 3),
+                      Text(subtitle, style: TextStyle(color: Colors.blueGrey.shade500, fontSize: 12)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: Colors.blueGrey),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+  Widget _smallTile(String title, IconData icon, VoidCallback onTap, {bool primary = false}) => Material(color: primary ? const Color(0xFF2457A6) : Colors.white, borderRadius: BorderRadius.circular(15), child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(15), child: Padding(padding: const EdgeInsets.symmetric(vertical: 17), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, color: primary ? Colors.white : const Color(0xFF536A91), size: 19), const SizedBox(width: 8), Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: primary ? Colors.white : Colors.black87))]))));
+}
+
+class RecordListScreen extends StatefulWidget {
+  final String type, title;
+  const RecordListScreen({super.key, required this.type, required this.title});
+  @override
+  State<RecordListScreen> createState() => _RecordListScreenState();
+}
+class _RecordListScreenState extends State<RecordListScreen> {
+  List<WorkRecord> records = [];
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    final list = widget.type == 'completed' ? (await AppDatabase.instance.snapshot(DateTime.now()))['completed']! : await AppDatabase.instance.current(type: widget.type);
+    if (mounted) setState(() => records = list);
+  }
+  Future<void> _edit([WorkRecord? record]) async {
+    final title = TextEditingController(text: record?.title ?? '');
+    final desc = TextEditingController(text: record?.description ?? '');
+    final location = TextEditingController(text: record?.location ?? '');
+    final result = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: Text(record == null ? 'Yeni kayıt' : 'Kaydı değiştir'), content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [TextField(controller: title, decoration: const InputDecoration(labelText: 'Başlık / Ekipman', prefixIcon: Icon(Icons.edit)), textCapitalization: TextCapitalization.sentences), TextField(controller: desc, decoration: const InputDecoration(labelText: 'Açıklama'), maxLines: 3), TextField(controller: location, decoration: const InputDecoration(labelText: 'Konum / Park yeri'))])), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kaydet'))]));
+    if (result != true || title.text.trim().isEmpty) return;
+    if (record == null) { await AppDatabase.instance.add(WorkRecord(type: widget.type == 'completed' ? 'pending' : widget.type, title: title.text.trim(), description: desc.text.trim(), location: location.text.trim(), createdAt: DateTime.now())); }
+    else { await AppDatabase.instance.update(record.copyWith(title: title.text.trim(), description: desc.text.trim(), location: location.text.trim())); }
+    _load();
+  }
+  Future<void> _actions(WorkRecord r) async {
+    final choice = await showModalBottomSheet<String>(context: context, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Değiştir'), onTap: () => Navigator.pop(ctx, 'edit')), if (r.status != 'completed') ListTile(leading: const Icon(Icons.check_circle_outline, color: Colors.green), title: const Text('Tamamlandı'), onTap: () => Navigator.pop(ctx, 'done')), ListTile(leading: const Icon(Icons.delete_outline, color: Colors.red), title: const Text('Sil'), onTap: () => Navigator.pop(ctx, 'delete'))])));
+    if (choice == 'edit') await _edit(r);
+    if (choice == 'done') await AppDatabase.instance.complete(r);
+    if (choice == 'delete') await AppDatabase.instance.softDelete(r);
+    _load();
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(widget.title)), floatingActionButton: widget.type == 'completed' ? null : FloatingActionButton.extended(onPressed: _edit, icon: const Icon(Icons.add), label: const Text('Yeni kayıt')), body: records.isEmpty ? const Center(child: Text('Bu bölümde henüz kayıt yok.')) : ListView.separated(padding: const EdgeInsets.all(16), itemCount: records.length, separatorBuilder: (_, __) => const SizedBox(height: 9), itemBuilder: (ctx, i) { final r = records[i]; return Card(color: Colors.white, child: ListTile(onLongPress: () => _actions(r), leading: CircleAvatar(backgroundColor: widget.type == 'fault' ? const Color(0xFFFFE8E5) : const Color(0xFFFFF1D9), child: Icon(widget.type == 'fault' ? Icons.build : Icons.pending_actions, color: widget.type == 'fault' ? Colors.red : Colors.orange)), title: Text(r.title, style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [if (r.description.isNotEmpty) Text(r.description), Text('Oluşturulma: ${shortDate(r.createdAt)}${r.location.isNotEmpty ? ' • ${r.location}' : ''}', style: const TextStyle(fontSize: 11, color: Colors.blueGrey))]), trailing: const Icon(Icons.more_horiz))); }));
+}
+
+class ArchiveScreen extends StatefulWidget { const ArchiveScreen({super.key}); @override State<ArchiveScreen> createState() => _ArchiveScreenState(); }
+class _ArchiveScreenState extends State<ArchiveScreen> {
+  List<DateTime> days = []; DateTime selected = DateTime.now();
+  @override void initState() { super.initState(); _load(); }
+  Future<void> _load() async { final d = await AppDatabase.instance.archiveDays(); if (mounted) setState(() => days = d); }
+  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Arşiv'), actions: [IconButton(tooltip: 'Çöp Kutusu', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TrashScreen())), icon: const Icon(Icons.delete_sweep_outlined))]), body: Column(children: [Padding(padding: const EdgeInsets.all(16), child: Row(children: [Expanded(child: Text('Geçmiş günlük raporlar', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))), OutlinedButton.icon(onPressed: () async { final d = await showDatePicker(context: context, initialDate: selected, firstDate: DateTime(2020), lastDate: DateTime.now()); if (d != null) setState(() => selected = d); }, icon: const Icon(Icons.calendar_month), label: Text(shortDate(selected)))])), Expanded(child: days.isEmpty ? const Center(child: Text('Henüz arşiv kaydı yok.')) : ListView.builder(itemCount: days.length, itemBuilder: (ctx, i) { final d = days[i]; return Card(color: Colors.white, margin: const EdgeInsets.fromLTRB(16, 0, 16, 9), child: ListTile(leading: const Icon(Icons.calendar_today, color: Color(0xFF536A91)), title: Text(dateText(d), style: const TextStyle(fontWeight: FontWeight.w700)), trailing: Wrap(spacing: 4, children: [TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ArchiveDetailScreen(day: d))), child: const Text('Detay')), TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ReportPreviewScreen(day: d))), child: const Text('Özet'))]))); }))]));
+}
+
+class ArchiveDetailScreen extends StatelessWidget {
+  final DateTime day; const ArchiveDetailScreen({super.key, required this.day});
+  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(dateText(day))), body: FutureBuilder<Map<String,List<WorkRecord>>>(future: AppDatabase.instance.snapshot(day), builder: (ctx, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final data = snap.data!; return ListView(padding: const EdgeInsets.all(16), children: [for (final entry in [('Açık Arızalar', data['fault']!), ('Tamamlanan İşler', data['completed']!), ('Bekleyen İşler', data['pending']!)]) _reportSection(entry.$1, entry.$2)]); }));
+}
+
+class TrashScreen extends StatefulWidget { const TrashScreen({super.key}); @override State<TrashScreen> createState() => _TrashScreenState(); }
+class _TrashScreenState extends State<TrashScreen> {
+  List<WorkRecord> items = []; @override void initState(){super.initState();_load();}
+  Future<void> _load() async { final v = await AppDatabase.instance.current(trash: true); if(mounted)setState(()=>items=v); }
+  Future<void> _confirmDelete(WorkRecord r) async { final yes = await showDialog<bool>(context: context, builder: (ctx)=>AlertDialog(title: const Text('Kalıcı olarak silinsin mi?'), content: Text('“${r.title}” kaydı geri getirilemez.'), actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Vazgeç')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Kalıcı sil'))])); if(yes==true){await AppDatabase.instance.permanentlyDelete(r.id!);_load();} }
+  @override Widget build(BuildContext context)=>Scaffold(appBar: AppBar(title: const Text('Çöp Kutusu'), actions:[TextButton(onPressed: items.isEmpty ? null : () async {final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Çöp kutusu boşaltılsın mı?'),content:const Text('Bu işlem tüm kayıtları kalıcı olarak siler.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Vazgeç')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Boşalt'))]));if(yes==true){await AppDatabase.instance.emptyTrash();_load();}},child:const Text('Boşalt'))]),body: items.isEmpty?const Center(child:Text('Çöp kutusu boş.')):ListView.builder(itemCount:items.length,itemBuilder:(ctx,i){final r=items[i];return Card(color:Colors.white,child:ListTile(title:Text(r.title),subtitle:Text('${r.type=='fault'?'Arıza':'Bekleyen iş'} • ${shortDate(r.createdAt)}'),trailing:PopupMenuButton<String>(onSelected:(v)async{if(v=='restore'){await AppDatabase.instance.restore(r);_load();}else{_confirmDelete(r);}},itemBuilder:(_)=>const [PopupMenuItem(value:'restore',child:Text('Geri yükle')),PopupMenuItem(value:'delete',child:Text('Kalıcı olarak sil'))]))); }));
+}
+
+class ReportPreviewScreen extends StatefulWidget { final DateTime day; const ReportPreviewScreen({super.key,required this.day}); @override State<ReportPreviewScreen> createState()=>_ReportPreviewScreenState(); }
+class _ReportPreviewScreenState extends State<ReportPreviewScreen> {
+  final GlobalKey key = GlobalKey();
+  bool sharing = false;
+
+  Future<void> _share() async {
+    setState(() => sharing = true);
+    try {
+      final boundary = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw Exception('PNG verisi oluşturulamadı.');
+      final bytes = data.buffer.asUint8List();
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/atolye_rapor_${DateFormat('yyyyMMdd').format(widget.day)}.png');
+      await file.writeAsBytes(bytes);
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'Atölye Günlük Raporu - ${dateText(widget.day)}',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Görsel oluşturulamadı: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => sharing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Rapor ön izlemesi'),
+        actions: [
+          IconButton(
+            onPressed: () => setState(() {}),
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Yenile',
+          ),
+        ],
+      ),
+      body: FutureBuilder<Map<String, List<WorkRecord>>>(
+        future: AppDatabase.instance.snapshot(widget.day, refresh: true),
+        builder: (ctx, snap) {
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final d = snap.data!;
+          return Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(14),
+                  child: Center(
+                    child: RepaintBoundary(
+                      key: key,
+                      child: Container(
+                        width: 390,
+                        color: const Color(0xFFF4F6FA),
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(18),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1D477F),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'ATÖLYE GÜNLÜK RAPORU',
+                                    style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(dateText(widget.day), style: const TextStyle(color: Colors.white70)),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            _reportSection('AÇIK ARIZALAR', d['fault']!),
+                            _reportSection('TAMAMLANAN İŞLER', d['completed']!),
+                            _reportSection('BEKLEYEN İŞLER', d['pending']!),
+                            const SizedBox(height: 12),
+                            const Center(
+                              child: Text(
+                                'Teknik Atölye • Günlük operasyon takibi',
+                                style: TextStyle(color: Colors.blueGrey, fontSize: 10),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: sharing ? null : _share,
+                    icon: const Icon(Icons.share),
+                    label: Text(sharing ? 'Hazırlanıyor...' : 'Paylaş'),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+Widget _reportSection(String title,List<WorkRecord> items){final isFault=title.toLowerCase().contains('arıza');final color=isFault?const Color(0xFFB94B42):title.toLowerCase().contains('tamamlanan')?const Color(0xFF26845B):const Color(0xFFB47B22);return Container(margin:const EdgeInsets.only(bottom:10),padding:const EdgeInsets.all(13),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(13),border:Border.all(color:color.withValues(alpha:.18))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Icon(isFault?Icons.warning_amber_rounded:title.toLowerCase().contains('tamamlanan')?Icons.task_alt:Icons.pending_actions,color:color,size:18),const SizedBox(width:7),Expanded(child:Text(title,style:TextStyle(fontWeight:FontWeight.w800,color:color,fontSize:13))),Text('${items.length}',style:TextStyle(fontWeight:FontWeight.w900,color:color,fontSize:18))]),const Divider(height:18),if(items.isEmpty)const Text('Kayıt bulunmuyor.',style:TextStyle(color:Colors.blueGrey,fontSize:12)) else for(final r in items)Padding(padding:const EdgeInsets.only(bottom:9),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(r.title,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:13)),if(r.description.isNotEmpty)Text(r.description,style:const TextStyle(fontSize:11)),Text('Açılış: ${shortDate(r.createdAt)}${r.completedAt!=null?' • Tamamlanma: ${shortDate(r.completedAt!)}':''}${r.location.isNotEmpty?' • ${r.location}':''}',style:const TextStyle(fontSize:10,color:Colors.blueGrey))]))]));}
+
+class InfoScreen extends StatelessWidget {final String title;final IconData icon;const InfoScreen({super.key,required this.title,required this.icon});@override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(title)),body:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(icon,size:54,color:Colors.blueGrey),const SizedBox(height:12),Text('$title bölümü sonraki geliştirme adımında yapılandırılacak.',textAlign:TextAlign.center)])));}

@@ -1,0 +1,1 @@
+Initial project scaffold. Run flutter analyze and flutter test in GitHub Actions before release.
