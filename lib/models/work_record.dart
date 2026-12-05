@@ -8,6 +8,8 @@ class WorkRecord {
   final DateTime? completedAt;
   final DateTime? deletedAt;
   final String status; // open, completed, deleted
+  final String? photoPath;
+  final int sortOrder;
 
   const WorkRecord({
     this.id,
@@ -19,6 +21,8 @@ class WorkRecord {
     this.completedAt,
     this.deletedAt,
     this.status = 'open',
+    this.photoPath,
+    this.sortOrder = 0,
   });
 
   Map<String, Object?> toMap() => {
@@ -31,6 +35,8 @@ class WorkRecord {
         'completed_at': completedAt?.toIso8601String(),
         'deleted_at': deletedAt?.toIso8601String(),
         'status': status,
+        'photo_path': photoPath,
+        'sort_order': sortOrder,
       };
 
   factory WorkRecord.fromMap(Map<String, Object?> map) => WorkRecord(
@@ -47,6 +53,8 @@ class WorkRecord {
             ? null
             : DateTime.parse(map['deleted_at'] as String),
         status: (map['status'] as String?) ?? 'open',
+        photoPath: map['photo_path'] as String?,
+        sortOrder: (map['sort_order'] as int?) ?? 0,
       );
 
   WorkRecord copyWith({
@@ -60,6 +68,8 @@ class WorkRecord {
     DateTime? deletedAt,
     bool clearDeletedAt = false,
     String? status,
+    String? photoPath,
+    int? sortOrder,
   }) =>
       WorkRecord(
         id: id,
@@ -71,5 +81,7 @@ class WorkRecord {
         completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
         deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
         status: status ?? this.status,
+        photoPath: photoPath ?? this.photoPath,
+        sortOrder: sortOrder ?? this.sortOrder,
       );
 }
