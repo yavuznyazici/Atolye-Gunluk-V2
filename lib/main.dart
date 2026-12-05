@@ -118,29 +118,35 @@ class _RecordListScreenState extends State<RecordListScreen> {
     if (mounted) setState(() => records = list);
   }
   Future<void> _edit([WorkRecord? record]) async {
+    final descriptionOnly = widget.type == 'completed' || widget.type == 'pending';
     final title = TextEditingController(text: record?.title ?? '');
     final desc = TextEditingController(text: record?.description ?? '');
     final location = TextEditingController(text: record?.location ?? '');
     DateTime openedAt = record?.createdAt ?? DateTime.now();
+    final dialogHeight = MediaQuery.of(context).size.height * (descriptionOnly ? .72 : .62);
     final result = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refreshDialog) => AlertDialog(
       title: Text(record == null ? 'Yeni kayıt' : 'Kaydı değiştir'),
-      content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: title, decoration: const InputDecoration(labelText: 'Başlık / Ekipman', prefixIcon: Icon(Icons.edit)), textCapitalization: TextCapitalization.sentences),
-        const SizedBox(height: 8),
-        TextField(controller: desc, decoration: const InputDecoration(labelText: 'Açıklama', alignLabelWithHint: true), minLines: 8, maxLines: 12),
-        TextField(controller: location, decoration: const InputDecoration(labelText: 'Konum / Park yeri')),
-        const SizedBox(height: 8),
-        ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.calendar_month), title: const Text('Arıza açılış tarihi'), subtitle: Text(shortDate(openedAt)), trailing: const Icon(Icons.edit_calendar), onTap: () async { final picked = await showDatePicker(context: ctx, initialDate: openedAt, firstDate: DateTime(2020), lastDate: DateTime(2100)); if (picked != null) refreshDialog(() => openedAt = DateTime(picked.year, picked.month, picked.day, openedAt.hour, openedAt.minute)); }),
-      ]))),
+      content: SizedBox(width: 440, height: dialogHeight, child: descriptionOnly
+        ? TextField(controller: desc, autofocus: true, expands: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top, decoration: const InputDecoration(labelText: 'Açıklama', alignLabelWithHint: true, border: OutlineInputBorder(), hintText: 'Yapılan / yapılacak işi açıklayın'))
+        : SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: title, decoration: const InputDecoration(labelText: 'Başlık / Ekipman', prefixIcon: Icon(Icons.edit)), textCapitalization: TextCapitalization.sentences),
+            const SizedBox(height: 8),
+            SizedBox(height: MediaQuery.of(ctx).size.height * .36, child: TextField(controller: desc, expands: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top, decoration: const InputDecoration(labelText: 'Açıklama', alignLabelWithHint: true, border: OutlineInputBorder()))),
+            TextField(controller: location, decoration: const InputDecoration(labelText: 'Konum / Park yeri')),
+            const SizedBox(height: 8),
+            ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.calendar_month), title: const Text('Arıza açılış tarihi'), subtitle: Text(shortDate(openedAt)), trailing: const Icon(Icons.edit_calendar), onTap: () async { final picked = await showDatePicker(context: ctx, initialDate: openedAt, firstDate: DateTime(2020), lastDate: DateTime(2100)); if (picked != null) refreshDialog(() => openedAt = DateTime(picked.year, picked.month, picked.day, openedAt.hour, openedAt.minute)); }),
+          ]))),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kaydet'))],
     )));
-    if (result != true || title.text.trim().isEmpty) return;
+    if (result != true || (descriptionOnly ? desc.text.trim().isEmpty : title.text.trim().isEmpty)) return;
     if (record == null) {
-      final newRecord = WorkRecord(type: widget.type == 'completed' ? 'pending' : widget.type, title: title.text.trim(), description: desc.text.trim(), location: location.text.trim(), createdAt: openedAt);
+      final generatedTitle = descriptionOnly ? (widget.type == 'completed' ? 'Tamamlanan iş' : 'Bekleyen iş') : title.text.trim();
+      final newRecord = WorkRecord(type: widget.type == 'completed' ? 'pending' : widget.type, title: generatedTitle, description: desc.text.trim(), location: descriptionOnly ? '' : location.text.trim(), createdAt: descriptionOnly ? DateTime.now() : openedAt);
       final id = await AppDatabase.instance.add(newRecord);
       if (widget.type == 'completed') { final saved = (await AppDatabase.instance.current(type: 'pending')).firstWhere((e) => e.id == id); await AppDatabase.instance.complete(saved); }
+    } else {
+      await AppDatabase.instance.update(record.copyWith(title: descriptionOnly ? record.title : title.text.trim(), description: desc.text.trim(), location: descriptionOnly ? record.location : location.text.trim(), createdAt: descriptionOnly ? record.createdAt : openedAt));
     }
-    else { await AppDatabase.instance.update(record.copyWith(title: title.text.trim(), description: desc.text.trim(), location: location.text.trim(), createdAt: openedAt)); }
     _load();
   }
   Future<void> _actions(WorkRecord r) async {
@@ -235,20 +241,14 @@ class _ReportPreviewScreenState extends State<ReportPreviewScreen> {
                       child: Container(
                         width: 390,
                         color: const Color(0xFFF4F6FA),
-                        padding: const EdgeInsets.all(18),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Center(child: Padding(padding: const EdgeInsets.only(bottom: 9), child: Text(shortDate(widget.day), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF26364D))))),
                             _reportSection('AÇIK ARIZALAR', d['fault']!),
                             _reportSection('TAMAMLANAN İŞLER', d['completed']!),
                             _reportSection('BEKLEYEN İŞLER', d['pending']!),
-                            const SizedBox(height: 12),
-                            const Center(
-                              child: Text(
-                                'Teknik Atölye • Günlük operasyon takibi',
-                                style: TextStyle(color: Colors.blueGrey, fontSize: 10),
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -279,20 +279,28 @@ Widget _reportSection(String title, List<WorkRecord> items) {
   final isFault = title.toLowerCase().contains('arıza');
   final color = isFault ? const Color(0xFFB94B42) : title.toLowerCase().contains('tamamlanan') ? const Color(0xFF26845B) : const Color(0xFFB47B22);
   return Container(
-    margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(13),
+    margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(13), border: Border.all(color: color.withValues(alpha: .18))),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Icon(isFault ? Icons.warning_amber_rounded : title.toLowerCase().contains('tamamlanan') ? Icons.task_alt : Icons.pending_actions, color: color, size: 18), const SizedBox(width: 7), Expanded(child: Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 13))), Text('${items.length}', style: TextStyle(fontWeight: FontWeight.w900, color: color, fontSize: 18))]),
       const Divider(height: 18),
       if (items.isEmpty) const Text('Kayıt bulunmuyor.', style: TextStyle(color: Colors.blueGrey, fontSize: 12))
-      else for (final r in items) Padding(padding: const EdgeInsets.only(bottom: 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Expanded(flex: 5, child: Text(r.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
-          if (isFault && r.location.isNotEmpty) Expanded(flex: 3, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: Text(r.location, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9, color: Colors.grey)))),
-          if (isFault) Text(shortDate(r.createdAt), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 10)),
-        ]),
-        if (r.description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(r.description, style: const TextStyle(fontSize: 11))),
-        if (!isFault) Text('${r.location.isNotEmpty ? '${r.location} • ' : ''}${r.completedAt != null ? 'Tamamlanma: ${shortDate(r.completedAt!)}' : 'Açılış: ${shortDate(r.createdAt)}'}', style: const TextStyle(fontSize: 10, color: Colors.blueGrey)),
+      else for (final r in items) Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (isFault) ...[
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 4, child: Text(r.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+            const SizedBox(width: 8),
+            Expanded(flex: 5, child: Text(r.description, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: Color(0xFF39485C)))),
+          ]),
+          const SizedBox(height: 2),
+          Row(children: [
+            Expanded(child: Text(r.location.isNotEmpty ? 'Konum: ${r.location}' : '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9, color: Colors.grey))),
+            Text(shortDate(r.createdAt), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 9, color: Colors.grey)),
+          ]),
+        ] else ...[
+          Text(r.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+          if (r.description.isNotEmpty) Text(r.description, style: const TextStyle(fontSize: 10.5)),
+        ],
       ])),
     ]),
   );
