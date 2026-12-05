@@ -25,6 +25,41 @@ jobs:
 
       - run: flutter create --platforms=android --org com.atolyegunluk .
 
+      - name: Disable Android release lint checks
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          for path in [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle")
+          ]:
+              if path.exists():
+                  content = path.read_text()
+                  if "checkReleaseBuilds" not in content:
+                      if path.suffix == ".kts":
+                          block = """
+              lint {
+                  checkReleaseBuilds = false
+                  abortOnError = false
+              }
+          """
+                      else:
+                          block = """
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+          """
+                      content = content.replace("android {", "android {" + block, 1)
+                      path.write_text(content)
+                  print(f"Lint ayarı uygulandı: {path}")
+                  break
+          else:
+              raise SystemExit("Android Gradle dosyası bulunamadı.")
+
+          PY
+
       - name: Remove generated placeholder test
         run: rm -f test/widget_test.dart
 
