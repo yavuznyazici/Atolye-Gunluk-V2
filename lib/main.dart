@@ -125,9 +125,10 @@ class _RecordListScreenState extends State<RecordListScreen> {
     final location = TextEditingController(text: record?.location ?? '');
     DateTime openedAt = record?.createdAt ?? DateTime.now();
     final dialogHeight = MediaQuery.of(context).size.height * (descriptionOnly ? .72 : .62);
+    String validationMessage = '';
     final result = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refreshDialog) => AlertDialog(
       title: Text(record == null ? 'Yeni kayıt' : 'Kaydı değiştir'),
-      content: SizedBox(width: 440, height: dialogHeight, child: descriptionOnly
+      content: SizedBox(width: 440, height: dialogHeight + (validationMessage.isNotEmpty ? 54 : 0), child: Column(children: [if (validationMessage.isNotEmpty) Container(width: double.infinity, padding: const EdgeInsets.all(10), margin: const EdgeInsets.only(bottom: 8), decoration: BoxDecoration(color: const Color(0xFFFFE5E5), borderRadius: BorderRadius.circular(8)), child: Text(validationMessage, style: const TextStyle(color: Colors.red, fontSize: 17, fontWeight: FontWeight.w900))), Expanded(child: descriptionOnly
         ? TextField(controller: desc, autofocus: true, expands: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top, decoration: const InputDecoration(labelText: 'Açıklama', alignLabelWithHint: true, border: OutlineInputBorder(), hintText: 'Yapılan / yapılacak işi açıklayın'))
         : SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: title, decoration: const InputDecoration(labelText: 'Başlık / Ekipman', prefixIcon: Icon(Icons.edit)), textCapitalization: TextCapitalization.sentences),
@@ -136,14 +137,10 @@ class _RecordListScreenState extends State<RecordListScreen> {
             TextField(controller: location, decoration: const InputDecoration(labelText: 'Konum / Park yeri')),
             const SizedBox(height: 8),
             ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.calendar_month), title: const Text('Arıza açılış tarihi'), subtitle: Text(shortDate(openedAt)), trailing: const Icon(Icons.edit_calendar), onTap: () async { final picked = await showDatePicker(context: ctx, initialDate: openedAt, firstDate: DateTime(2020), lastDate: DateTime(2100)); if (picked != null) refreshDialog(() => openedAt = DateTime(picked.year, picked.month, picked.day, openedAt.hour, openedAt.minute)); }),
-          ]))),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kaydet'))],
+          ])))),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')), FilledButton(onPressed: () { final missingTitle = !descriptionOnly && title.text.trim().isEmpty; final missingDesc = desc.text.trim().isEmpty; if (missingTitle || missingDesc || (!descriptionOnly && title.text.trim().length <= 3)) { refreshDialog(() { validationMessage = missingTitle ? 'Ekipman numarası girin.' : missingDesc ? 'Açıklama girin.' : 'Ekipman adı en az 4 karakter olmalı. Örn: FLU13'; }); } else { Navigator.pop(ctx, true); } }, child: const Text('Kaydet'))],
     )));
     if (result != true) return;
-    if (descriptionOnly ? desc.text.trim().isEmpty : title.text.trim().isEmpty || desc.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(descriptionOnly ? 'Açıklama girin.' : title.text.trim().isEmpty ? 'Ekipman numarası girin.' : 'Açıklama girin.'))); return;
-    }
-    if (!descriptionOnly && title.text.trim().length <= 3) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ekipman Tipini Uzun Yaz. Örn; FLU13'))); return; }
     if (record == null) {
       final generatedTitle = descriptionOnly ? (widget.type == 'completed' ? 'Tamamlanan iş' : 'Bekleyen iş') : title.text.trim();
       final newRecord = WorkRecord(type: widget.type == 'completed' ? 'pending' : widget.type, title: generatedTitle, description: desc.text.trim(), location: descriptionOnly ? '' : location.text.trim(), createdAt: descriptionOnly ? DateTime.now() : openedAt);
@@ -293,14 +290,32 @@ Widget _reportSection(String title, List<WorkRecord> items) {
       if (items.isEmpty) const Text('Kayıt bulunmuyor.', style: TextStyle(color: Colors.blueGrey, fontSize: 12))
       else for (final r in items) Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (isFault) ...[
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 4, child: Text(r.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-            const SizedBox(width: 6),
-            Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              if (r.location.isNotEmpty) Text(r.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9, color: Colors.grey)),
-              Text(shortDate(r.createdAt), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 9, color: Colors.grey)),
-            ])),
-          ]),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: r.title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: Color(0xFF202B3A),
+                  ),
+                ),
+                if (r.location.isNotEmpty)
+                  TextSpan(
+                    text: '  ${r.location}',
+                    style: const TextStyle(fontSize: 9, color: Colors.grey),
+                  ),
+                TextSpan(
+                  text: '  ·  ${shortDate(r.createdAt)}',
+                  style: const TextStyle(fontSize: 9, color: Colors.grey),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          ),
           const SizedBox(height: 3),
           Text(r.description, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: Color(0xFF39485C))),
         ] else ...[
@@ -317,13 +332,24 @@ class _InfoScreenState extends State<InfoScreen> {
   List<WorkRecord> items=[];
   @override void initState(){super.initState();_load();}
   Future<void> _load() async { final x=await AppDatabase.instance.current(type:'note'); if(mounted)setState(()=>items=x); }
+  Future<String?> _choosePhoto() async {
+    final source = await showModalBottomSheet<ImageSource>(context: context, builder: (ctx)=>SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children:[
+      ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Kameradan çek'), onTap: ()=>Navigator.pop(ctx,ImageSource.camera)),
+      ListTile(leading: const Icon(Icons.photo_library), title: const Text('Galeriden yükle'), onTap: ()=>Navigator.pop(ctx,ImageSource.gallery)),
+    ])));
+    if(source==null)return null;
+    final x=await ImagePicker().pickImage(source:source,imageQuality:80);
+    return x?.path;
+  }
+  void _showPhoto(String path) { showDialog(context:context,builder:(ctx)=>Dialog(insetPadding:const EdgeInsets.all(12),child:InteractiveViewer(minScale:.5,maxScale:5,child:Image.file(File(path),fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Padding(padding:EdgeInsets.all(24),child:Text('Fotoğraf açılamadı.')))))); }
   Future<void> _edit([WorkRecord? r]) async {
     final c=TextEditingController(text:r?.description??''); String? photo=r?.photoPath;
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:Text(r==null?'Yeni not':'Notu düzenle'),content:SizedBox(height:MediaQuery.of(context).size.height*.65,width:420,child:Column(children:[Expanded(child:TextField(controller:c,expands:true,minLines:null,maxLines:null,textAlignVertical:TextAlignVertical.top,decoration:const InputDecoration(labelText:'Not',border:OutlineInputBorder(),alignLabelWithHint:true))),const SizedBox(height:10),Row(children:[OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:80);if(x!=null)refresh(()=>photo=x.path);},icon:const Icon(Icons.add_a_photo),label:const Text('Fotoğraf ekle')),if(photo!=null)const Padding(padding:EdgeInsets.only(left:8),child:Icon(Icons.image,color:Colors.green))])])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Vazgeç')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Kaydet'))])));
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:Text(r==null?'Yeni not':'Notu düzenle'),content:SizedBox(height:MediaQuery.of(context).size.height*.65,width:420,child:Column(children:[Expanded(child:TextField(controller:c,expands:true,minLines:null,maxLines:null,textAlignVertical:TextAlignVertical.top,decoration:const InputDecoration(labelText:'Not',border:OutlineInputBorder(),alignLabelWithHint:true))),const SizedBox(height:10),Row(children:[OutlinedButton.icon(onPressed:()async{final x=await _choosePhoto();if(x!=null)refresh(()=>photo=x);},icon:const Icon(Icons.add_a_photo),label:const Text('Fotoğraf ekle')),if(photo!=null)const Padding(padding:EdgeInsets.only(left:8),child:Icon(Icons.image,color:Colors.green))]),if(photo!=null)Padding(padding:const EdgeInsets.only(top:8),child:GestureDetector(onTap:()=>_showPhoto(photo!),child:ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.file(File(photo!),height:90,fit:BoxFit.cover))))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Vazgeç')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Kaydet'))])));
     if(ok!=true||c.text.trim().isEmpty)return;
     if(r==null){await AppDatabase.instance.add(WorkRecord(type:'note',title:'Kişisel not',description:c.text.trim(),createdAt:DateTime.now(),photoPath:photo));}else{await AppDatabase.instance.update(r.copyWith(description:c.text.trim(),photoPath:photo));}
     _load();
   }
   Future<void> _menu(WorkRecord r) async {final v=await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[ListTile(leading:const Icon(Icons.edit),title:const Text('Düzenle'),onTap:()=>Navigator.pop(ctx,'edit')),ListTile(leading:const Icon(Icons.check_circle,color:Colors.green),title:const Text('Tamamlandı'),onTap:()=>Navigator.pop(ctx,'done')),ListTile(leading:const Icon(Icons.delete,color:Colors.red),title:const Text('Sil'),onTap:()=>Navigator.pop(ctx,'delete'))])));if(v=='edit')await _edit(r);if(v=='done')await AppDatabase.instance.complete(r);if(v=='delete')await AppDatabase.instance.softDelete(r);_load();}
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.title)),floatingActionButton:FloatingActionButton.extended(onPressed:()=>_edit(),icon:const Icon(Icons.add),label:const Text('Not ekle')),body:Column(children:[const Padding(padding:EdgeInsets.fromLTRB(16,8,16,4),child:Align(alignment:Alignment.centerLeft,child:Text('Rapora yansımayacak notlar',style:TextStyle(color:Colors.blueGrey,fontSize:13)))),Expanded(child:items.isEmpty?const Center(child:Text('Henüz not yok.')):ListView.builder(itemCount:items.length,itemBuilder:(ctx,i){final r=items[i];return Card(color:Colors.white,margin:const EdgeInsets.fromLTRB(12,4,12,5),child:ListTile(onLongPress:()=>_menu(r),leading:r.photoPath==null?const Icon(Icons.sticky_note_2_outlined):ClipRRect(borderRadius:BorderRadius.circular(6),child:Image.file(File(r.photoPath!),width:48,height:48,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.image_outlined))),title:Text(r.description,maxLines:3,overflow:TextOverflow.ellipsis),trailing:const Icon(Icons.more_horiz)));}))]));
+  void _openNote(WorkRecord r) { showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('Kişisel Not'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(r.description),if(r.photoPath!=null)Padding(padding:const EdgeInsets.only(top:12),child:GestureDetector(onTap:()=>_showPhoto(r.photoPath!),child:ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.file(File(r.photoPath!),width:280,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Text('Fotoğraf açılamadı.')))))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Kapat'))])); }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.title)),floatingActionButton:FloatingActionButton.extended(onPressed:()=>_edit(),icon:const Icon(Icons.add),label:const Text('Not ekle')),body:Column(children:[const Padding(padding:EdgeInsets.fromLTRB(16,8,16,4),child:Align(alignment:Alignment.centerLeft,child:Text('Rapora yansımayacak notlar',style:TextStyle(color:Colors.blueGrey,fontSize:13)))),Expanded(child:items.isEmpty?const Center(child:Text('Henüz not yok.')):ListView.builder(itemCount:items.length,itemBuilder:(ctx,i){final r=items[i];return Card(color:Colors.white,margin:const EdgeInsets.fromLTRB(12,4,12,5),child:ListTile(onTap:()=>_openNote(r),onLongPress:()=>_menu(r),leading:r.photoPath==null?const Icon(Icons.sticky_note_2_outlined):GestureDetector(onTap:()=>_showPhoto(r.photoPath!),child:ClipRRect(borderRadius:BorderRadius.circular(6),child:Image.file(File(r.photoPath!),width:48,height:48,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.image_outlined)))),title:Text(r.description,maxLines:3,overflow:TextOverflow.ellipsis),trailing:const Icon(Icons.more_horiz)));}))]));
 }
