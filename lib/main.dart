@@ -137,7 +137,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
             TextField(controller: location, decoration: const InputDecoration(labelText: 'Konum / Park yeri')),
             const SizedBox(height: 8),
             ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.calendar_month), title: const Text('Arıza açılış tarihi'), subtitle: Text(shortDate(openedAt)), trailing: const Icon(Icons.edit_calendar), onTap: () async { final picked = await showDatePicker(context: ctx, initialDate: openedAt, firstDate: DateTime(2020), lastDate: DateTime(2100)); if (picked != null) refreshDialog(() => openedAt = DateTime(picked.year, picked.month, picked.day, openedAt.hour, openedAt.minute)); }),
-          ])))),
+          ])))])),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')), FilledButton(onPressed: () { final missingTitle = !descriptionOnly && title.text.trim().isEmpty; final missingDesc = desc.text.trim().isEmpty; if (missingTitle || missingDesc || (!descriptionOnly && title.text.trim().length <= 3)) { refreshDialog(() { validationMessage = missingTitle ? 'Ekipman numarası girin.' : missingDesc ? 'Açıklama girin.' : 'Ekipman adı en az 4 karakter olmalı. Örn: FLU13'; }); } else { Navigator.pop(ctx, true); } }, child: const Text('Kaydet'))],
     )));
     if (result != true) return;
