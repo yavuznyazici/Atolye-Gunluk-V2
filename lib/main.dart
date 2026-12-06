@@ -290,31 +290,54 @@ Widget _reportSection(String title, List<WorkRecord> items) {
       if (items.isEmpty) const Text('Kayıt bulunmuyor.', style: TextStyle(color: Colors.blueGrey, fontSize: 12))
       else for (final r in items) Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (isFault) ...[
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: r.title,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                flex: 5,
+                child: Text(
+                  r.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 13,
                     color: Color(0xFF202B3A),
                   ),
                 ),
-                if (r.location.isNotEmpty)
-                  TextSpan(
-                    text: '  ${r.location}',
-                    style: const TextStyle(fontSize: 9, color: Colors.grey),
-                  ),
-                TextSpan(
-                  text: '  ·  ${shortDate(r.createdAt)}',
-                  style: const TextStyle(fontSize: 9, color: Colors.grey),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 4,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (r.location.isNotEmpty)
+                      Flexible(
+                        child: Text(
+                          r.location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ),
+                    if (r.location.isNotEmpty) const SizedBox(width: 5),
+                    Text(
+                      shortDate(r.createdAt),
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 9,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ),
           const SizedBox(height: 3),
           Text(r.description, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: Color(0xFF39485C))),
